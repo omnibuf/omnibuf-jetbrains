@@ -67,6 +67,7 @@ jobs:
 
       - name: Generate checksums
         run: |
+          cp "build/distributions/omnibuf-jetbrains-${{ steps.version.outputs.plugin_version }}.zip" build/distributions/omnibuf-jetbrains.zip
           (cd build/distributions && sha256sum *.zip > checksums.txt)
 
       - name: Upload plugin archive artifact
