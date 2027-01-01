@@ -14,7 +14,7 @@ concurrency:
 jobs:
   ci:
     name: Build, Test & Verify Plugin
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -30,11 +30,8 @@ jobs:
           curl -fsSL https://omnibuf.com/install.sh | BIN_DIR="$HOME/.local/bin" sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Run tests
-        run: ./gradlew test --no-daemon
-
-      - name: Build plugin archive
-        run: ./gradlew buildPlugin --no-daemon
+      - name: Run structure checks, tests, and build plugin
+        run: ./gradlew verifyPluginProjectConfiguration verifyPluginStructure test buildPlugin --no-daemon
 
       - name: Verify plugin compatibility
         run: ./gradlew verifyPlugin --no-daemon
