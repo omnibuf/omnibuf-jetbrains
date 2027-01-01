@@ -1,0 +1,25 @@
+<idea-plugin>
+    <id>com.omnibuf.jetbrains</id>
+    <name>OmniBuf</name>
+    <vendor url="https://omnibuf.com">OmniBuf</vendor>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <fileType
+            name="OmniBuf"
+            implementationClass="com.omnibuf.jetbrains.OmniBufFileType"
+            fieldName="INSTANCE"
+            extensions="obuf"/>
+
+        <fileEditorProvider implementation="com.omnibuf.jetbrains.OmniBufFileEditorProvider"/>
+
+        <editorNotificationProvider implementation="com.omnibuf.jetbrains.OmniBufCliNotificationProvider"/>
+
+        <applicationConfigurable
+            parentId="tools"
+            instance="com.omnibuf.jetbrains.OmniBufSettingsConfigurable"
+            id="com.omnibuf.jetbrains.OmniBufSettingsConfigurable"
+            displayName="OmniBuf"/>
+    </extensions>
+</idea-plugin>

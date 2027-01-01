@@ -1,0 +1,83 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      publish_marketplace:
+        description: 'Publish to JetBrains Marketplace'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build, Verify & Publish Plugin
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install tools via mise
+        uses: jdx/mise-action@v5
+        with:
+          install: true
+
+      - name: Install omnibuf CLI for integration tests
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL https://omnibuf.com/install.sh | BIN_DIR="$HOME/.local/bin" sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Determine release version
+        id: version
+        run: |
+          RAW_TAG="${GITHUB_REF_NAME:-}"
+          VERSION="${RAW_TAG#v}"
+          if [[ -n "$VERSION" && "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+            echo "plugin_version=${VERSION}" >> "$GITHUB_OUTPUT"
+          else
+            DEFAULT_VER=$(grep '^pluginVersion=' gradle.properties | cut -d= -f2)
+            echo "plugin_version=${DEFAULT_VER}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run tests, build, and verify
+        run: ./gradlew test buildPlugin verifyPlugin -PpluginVersion="${{ steps.version.outputs.plugin_version }}" --no-daemon
+
+      - name: Sign plugin
+        if: env.JETBRAINS_PRIVATE_KEY != ''
+        env:
+          JETBRAINS_CERTIFICATE_CHAIN: ${{ secrets.JETBRAINS_CERTIFICATE_CHAIN }}
+          JETBRAINS_PRIVATE_KEY: ${{ secrets.JETBRAINS_PRIVATE_KEY }}
+          JETBRAINS_PRIVATE_KEY_PASSWORD: ${{ secrets.JETBRAINS_PRIVATE_KEY_PASSWORD }}
+        run: ./gradlew signPlugin -PpluginVersion="${{ steps.version.outputs.plugin_version }}" --no-daemon
+
+      - name: Publish to JetBrains Marketplace
+        if: (github.event_name != 'workflow_dispatch' || inputs.publish_marketplace) && env.JETBRAINS_PUBLISH_TOKEN != ''
+        env:
+          JETBRAINS_PUBLISH_TOKEN: ${{ secrets.JETBRAINS_PUBLISH_TOKEN }}
+          JETBRAINS_CERTIFICATE_CHAIN: ${{ secrets.JETBRAINS_CERTIFICATE_CHAIN }}
+          JETBRAINS_PRIVATE_KEY: ${{ secrets.JETBRAINS_PRIVATE_KEY }}
+          JETBRAINS_PRIVATE_KEY_PASSWORD: ${{ secrets.JETBRAINS_PRIVATE_KEY_PASSWORD }}
+        run: ./gradlew publishPlugin -PpluginVersion="${{ steps.version.outputs.plugin_version }}" --no-daemon
+
+      - name: Upload plugin archive artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: omnibuf-jetbrains-plugin
+          path: build/distributions/*.zip
+
+      - name: Upload plugin zip to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v3
+        with:
+          files: build/distributions/*.zip
+          generate_release_notes: true
